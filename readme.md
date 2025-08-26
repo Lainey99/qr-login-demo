@@ -12,7 +12,6 @@
 
 ### 💡 **体验亮点**
 - 🚀 **移动端一键登录**：无需输入账密，选择账号即可
-- 🔄 **智能会话管理**：登录成功后二维码自动隐藏
 - 💾 **状态持久化**：刷新页面后登录状态保持
 - 🚪 **优雅退出**：随时可以退出登录，重新生成二维码
 
@@ -21,6 +20,7 @@
 ### 1. 启动服务
 ```bash
 cd backend
+npm install
 npm start
 ```
 
@@ -90,11 +90,6 @@ http://[电脑IP]:3001/mobile.html?token=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx&ac
 - 服务器自动绑定到所有网络接口（0.0.0.0）
 - 自动获取电脑的局域网IP地址
 
-### **前端技术**
-- **URL参数解析**：`URLSearchParams API`
-- **页面状态管理**：`localStorage` 持久化
-- **JWT处理**：原生JavaScript
-- **响应式设计**：适配移动设备
 
 ### **后端技术**
 - **静态文件服务**：`express.static()` 提供移动端页面

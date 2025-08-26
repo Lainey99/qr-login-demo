@@ -90,21 +90,31 @@ function notifyWaiters(token, response) {
   const waiters = longPollWaiters.get(token);
   if (waiters && waiters.size > 0) {
     console.log(`通知 ${waiters.size} 个等待者: ${token}, 状态: ${response.status}`);
-    for (const res of waiters) {
-      if (!res.headersSent) {
-        res.json(response);
-      }
-    }
-    longPollWaiters.delete(token);
     
-    // 如果是confirmed状态，也清理会话（因为已经通过长轮询返回了完整信息）
+    // 安全修复：对于confirmed状态，只通知状态变化，不直接返回敏感信息
     if (response.status === 'confirmed') {
-      const session = qrSessions.get(token);
-      if (session) {
-        session.usedAt = Date.now(); // 标记为已使用
-        qrSessions.delete(token); // 清理会话
+      // 只通知状态变化，让客户端重新请求获取JWT（触发防重放检查）
+      const safeResponse = {
+        success: true,
+        status: 'confirmed'
+        // 不包含 authToken 和 user 信息
+      };
+      
+      for (const res of waiters) {
+        if (!res.headersSent) {
+          res.json(safeResponse);
+        }
+      }
+    } else {
+      // 对于非敏感状态（pending, scanned, expired, cancelled），正常通知
+      for (const res of waiters) {
+        if (!res.headersSent) {
+          res.json(response);
+        }
       }
     }
+    
+    longPollWaiters.delete(token);
   }
 }
 
@@ -365,31 +375,11 @@ app.post('/api/qr/confirm', authenticateToken, (req, res) => {
     session.confirmedAt = Date.now();
     console.log(`登录确认: ${token}, 用户: ${userId}`);
     
-    // 获取用户信息
-    const user = users.get(userId);
-    if (user) {
-      // 生成JWT认证token
-      const authToken = generateJWT(user);
-      
-      // 通知长轮询等待者登录确认，包含完整的用户信息
-      notifyWaiters(token, {
-        success: true,
-        status: 'confirmed',
-        authToken: authToken,
-        user: {
-          id: user.id,
-          username: user.username,
-          name: user.name,
-          avatar: user.avatar
-        }
-      });
-    } else {
-      // 用户不存在，通知取消
-      notifyWaiters(token, {
-        success: true,
-        status: 'cancelled'
-      });
-    }
+    // 通知长轮询等待者登录确认（不包含敏感信息）
+    notifyWaiters(token, {
+      success: true,
+      status: 'confirmed'
+    });
     
     res.json({ success: true, message: '登录确认成功' });
   } else {

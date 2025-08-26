@@ -18,18 +18,18 @@
       <!-- 左侧：二维码登录区域 -->
       <div class="left-panel">
         <div id="loginSection">
-          <div class="qr-container" id="qrContainer">
-            <div class="loading" id="loading"></div>
-            <p>正在生成二维码...</p>
-          </div>
+    <div class="qr-container" id="qrContainer">
+      <div class="loading" id="loading"></div>
+      <p>正在生成二维码...</p>
+    </div>
 
-          <div class="status pending" id="status">
-            等待扫描二维码
-          </div>
+    <div class="status pending" id="status">
+      等待扫描二维码
+    </div>
 
-          <button class="btn" id="refreshBtn" onclick="generateQR()">
-            🔄 刷新二维码
-          </button>
+    <button class="btn" id="refreshBtn" onclick="generateQR()">
+      🔄 刷新二维码
+    </button>
         </div>
 
         <!-- 登录成功区域 -->
@@ -354,6 +354,38 @@
       document.getElementById('dataSaved').textContent = Math.max(0, dataSaved);
     }
 
+    // 获取JWT token（安全的单次请求）
+    async function fetchJWTToken() {
+      if (!currentToken) return;
+      
+      try {
+        console.log('安全获取JWT token...');
+        const response = await fetch(`${API_BASE}/qr/status?token=${currentToken}`);
+        const data = await response.json();
+        
+        if (data.success && data.status === 'confirmed' && data.authToken) {
+          // 保存JWT token和用户信息
+          authToken = data.authToken;
+          currentUser = data.user;
+          
+          // 保存到本地存储
+          localStorage.setItem('webAuthToken', authToken);
+          localStorage.setItem('webCurrentUser', JSON.stringify(currentUser));
+
+          // 显示用户区域
+          showUserSection();
+          
+          console.log('JWT token获取成功');
+        } else if (data.message) {
+          console.log('获取JWT失败:', data.message);
+          // 如果是防重放检查失败，显示相应提示
+          updateStatus('expired', data);
+        }
+      } catch (error) {
+        console.error('获取JWT token失败:', error);
+      }
+    }
+
     // 定时更新统计信息
     setInterval(() => {
       if (startTime) {
@@ -378,16 +410,9 @@
           break;
 
         case 'confirmed':
-          // 保存JWT token和用户信息
-          authToken = data.authToken;
-          currentUser = data.user;
-
-          // 保存到本地存储
-          localStorage.setItem('webAuthToken', authToken);
-          localStorage.setItem('webCurrentUser', JSON.stringify(currentUser));
-
-          // 显示用户区域
-          showUserSection();
+          // 长轮询通知confirmed状态，立即发起新请求获取JWT（触发防重放检查）
+          console.log('收到confirmed状态，立即获取JWT token...');
+          fetchJWTToken();
           break;
 
         case 'expired':
