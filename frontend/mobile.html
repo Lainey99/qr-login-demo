@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>扫码登录 - 移动端</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="container mobile-container">
+    <h1 class="title">📱 移动端扫码</h1>
+
+    <!-- 一键登录区域 -->
+    <div id="loginSection">
+      <div style="background: #f5f5f5; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem;">
+        <h3 style="margin-bottom: 1rem;">🔐 选择账号登录</h3>
+        <p style="color: #666; font-size: 0.9rem; margin-bottom: 1rem;">
+          为了演示方便，请选择一个测试账号快速登录
+        </p>
+
+        <div style="display: flex; flex-direction: column; gap: 0.8rem;">
+          <button class="btn" onclick="quickLogin('admin')" style="padding: 1rem; text-align: left;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+              <span style="font-size: 1.2rem;">👨‍💼</span>
+              <div>
+                <div style="font-weight: bold;">管理员</div>
+                <div style="font-size: 0.8rem; color: #666;">admin</div>
+              </div>
+            </div>
+          </button>
+
+          <button class="btn" onclick="quickLogin('zhangsan')" style="padding: 1rem; text-align: left;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+              <span style="font-size: 1.2rem;">👤</span>
+              <div>
+                <div style="font-weight: bold;">张三</div>
+                <div style="font-size: 0.8rem; color: #666;">zhangsan</div>
+              </div>
+            </div>
+          </button>
+
+          <button class="btn" onclick="quickLogin('lisi')" style="padding: 1rem; text-align: left;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+              <span style="font-size: 1.2rem;">👩</span>
+              <div>
+                <div style="font-weight: bold;">李四</div>
+                <div style="font-size: 0.8rem; color: #666;">lisi</div>
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <div id="loginStatus" style="margin-top: 1rem;"></div>
+        <!-- 隐藏字段保存待处理的token -->
+        <input type="hidden" id="pendingToken" value="">
+      </div>
+    </div>
+
+    <!-- 用户信息和扫码功能 -->
+    <div id="scanSection" style="display: none;">
+      <div style="background: #e8f5e8; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem;">
+        <p style="color: #666; font-size: 0.9rem; margin-bottom: 0.5rem;">当前登录用户:</p>
+        <p id="currentUser" style="font-weight: bold;"></p>
+        <button class="btn btn-cancel" onclick="logout()"
+          style="margin-top: 0.5rem; padding: 0.3rem 0.8rem; font-size: 0.8rem;">
+          退出登录
+        </button>
+      </div>
+
+      <!-- 扫码信息区域 -->
+      <div style="background: #f0f8ff; padding: 1rem; border-radius: 8px; margin-bottom: 1rem;">
+        <h4 style="margin-bottom: 1rem;">📱 扫码登录</h4>
+        <div style="color: #666; font-size: 0.9rem; line-height: 1.5;">
+          <p>💡 <strong>使用方法：</strong></p>
+          <p>1. 用手机相机扫描网页端的二维码</p>
+          <p>2. 自动跳转到此页面并获取Token</p>
+          <p>3. 登录后确认扫码登录</p>
+        </div>
+      </div>
+
+      <!-- 手动输入区域（备用） -->
+      <div id="manualSection">
+        <div>
+          <label for="tokenInput" style="display: block; margin-bottom: 0.5rem; font-weight: 500;">
+            Token信息:
+          </label>
+          <input type="text" id="tokenInput" class="scan-input" placeholder="通过扫码自动获取或手动输入"
+            style="font-family: monospace;" readonly>
+          <p style="color: #666; font-size: 0.8rem; margin-bottom: 1rem;">
+            💡 Token将通过扫码自动获取
+          </p>
+        </div>
+
+        <button class="btn" onclick="simulateScan()" id="scanBtn" disabled>
+          ✅ 确认扫码登录
+        </button>
+      </div>
+
+      <div id="confirmSection" style="display: none;">
+        <div style="background: #e3f2fd; padding: 1rem; border-radius: 8px; margin: 1rem 0;">
+          <h3 style="color: #1976d2; margin-bottom: 0.5rem;">确认登录</h3>
+          <p style="color: #666; font-size: 0.9rem;">
+            是否确认在网页端登录？
+          </p>
+        </div>
+
+        <div class="action-buttons">
+          <button class="btn btn-confirm" onclick="confirmLogin(true)">
+            ✅ 确认登录
+          </button>
+          <button class="btn btn-cancel" onclick="confirmLogin(false)">
+            ❌ 取消登录
+          </button>
+        </div>
+      </div>
+
+      <div id="result" style="margin-top: 1rem;"></div>
+    </div>
+  </div>
+
+  <script>
+    // 自动检测API地址：如果是通过IP访问的，就用IP；如果是localhost就用localhost
+    const currentHost = window.location.hostname;
+    const currentPort = window.location.port || '3001';
+    const API_BASE = `http://${currentHost}:${currentPort}/api`;
+    let currentUser = null;
+    let authToken = null;
+    let scannedToken = null;
+
+    // 页面加载时检查登录状态
+    window.onload = function () {
+      checkLoginStatus();
+      // 检查URL参数，如果是扫码进入则自动处理
+      checkUrlParams();
+    };
+
+    // 检查登录状态
+    function checkLoginStatus() {
+      const savedToken = localStorage.getItem('authToken');
+      const savedUser = localStorage.getItem('currentUser');
+
+      if (savedToken && savedUser) {
+        authToken = savedToken;
+        currentUser = JSON.parse(savedUser);
+        showScanSection();
+      }
+    }
+
+    // 检查URL参数，处理扫码进入的情况
+    function checkUrlParams() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const token = urlParams.get('token');
+      const action = urlParams.get('action');
+
+      if (token && action === 'scan') {
+        // 如果已经登录，直接处理扫码
+        if (authToken && currentUser) {
+          handleQRScan(token);
+        } else {
+          // 如果未登录，显示提示并保存token等待登录
+          document.getElementById('pendingToken').value = token;
+          showQRScanPrompt(token);
+        }
+      }
+    }
+
+    // 显示扫码提示
+    function showQRScanPrompt(token) {
+      const loginSection = document.getElementById('loginSection');
+      const promptDiv = document.createElement('div');
+      promptDiv.innerHTML = `
+        <div style="background: #fff3cd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; border-left: 4px solid #ffc107;">
+          <h4 style="color: #856404; margin-bottom: 0.5rem;">📱 检测到扫码请求</h4>
+          <p style="color: #856404; margin-bottom: 1rem;">
+            Token: ${token.substring(0, 8)}...<br>
+            请先登录，然后确认扫码登录
+          </p>
+        </div>
+      `;
+      loginSection.insertBefore(promptDiv, loginSection.firstChild);
+    }
+
+    // 处理二维码扫描
+    async function handleQRScan(token) {
+      // 自动填入token
+      const tokenInput = document.getElementById('tokenInput');
+      const scanBtn = document.getElementById('scanBtn');
+
+      tokenInput.value = token;
+      scanBtn.disabled = false;
+      scanBtn.innerHTML = '✅ 确认扫码登录';
+
+      // 显示扫码成功提示
+      showResult(`📱 扫码成功！Token: ${token.substring(0, 8)}...`, 'success');
+
+      // 自动执行扫描确认
+      setTimeout(() => {
+        simulateScan();
+      }, 1500);
+    }
+
+    // 一键登录
+    async function quickLogin(username) {
+      const loginStatus = document.getElementById('loginStatus');
+
+      // 显示登录中状态
+      loginStatus.innerHTML = `
+        <div style="color: #2196f3; padding: 1rem; background: #e3f2fd; border-radius: 4px; text-align: center;">
+          🔄 正在登录 ${username}...
+        </div>
+      `;
+
+      // 禁用所有登录按钮
+      const loginButtons = document.querySelectorAll('#loginSection button');
+      loginButtons.forEach(btn => btn.disabled = true);
+
+      try {
+        const response = await fetch(`${API_BASE}/auth/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            username: username,
+            password: '123456' // 所有测试账号都使用相同密码
+          })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+          authToken = data.token;
+          currentUser = data.user;
+
+          // 保存到本地存储
+          localStorage.setItem('authToken', authToken);
+          localStorage.setItem('currentUser', JSON.stringify(currentUser));
+
+          loginStatus.innerHTML = `
+            <div style="color: #4caf50; padding: 1rem; background: #e8f5e8; border-radius: 4px; text-align: center;">
+              ✅ 登录成功！
+            </div>
+          `;
+
+          setTimeout(() => {
+            showScanSection();
+
+            // 检查是否有待处理的扫码token
+            const pendingToken = document.getElementById('pendingToken').value;
+            if (pendingToken) {
+              setTimeout(() => {
+                handleQRScan(pendingToken);
+                document.getElementById('pendingToken').value = ''; // 清空
+              }, 500);
+            }
+          }, 1000);
+
+        } else {
+          loginStatus.innerHTML = `
+            <div style="color: #f44336; padding: 1rem; background: #ffebee; border-radius: 4px; text-align: center;">
+              ❌ 登录失败: ${data.message}
+            </div>
+          `;
+        }
+      } catch (error) {
+        loginStatus.innerHTML = `
+          <div style="color: #f44336; padding: 1rem; background: #ffebee; border-radius: 4px; text-align: center;">
+            ❌ 网络错误: ${error.message}
+          </div>
+        `;
+      } finally {
+        // 重新启用登录按钮
+        loginButtons.forEach(btn => btn.disabled = false);
+      }
+    }
+
+    // 显示扫码界面
+    function showScanSection() {
+      document.getElementById('loginSection').style.display = 'none';
+      document.getElementById('scanSection').style.display = 'block';
+      document.getElementById('currentUser').textContent = `${currentUser.avatar} ${currentUser.name} (${currentUser.username})`;
+    }
+
+    // 用户退出登录
+    function logout() {
+      authToken = null;
+      currentUser = null;
+      scannedToken = null;
+
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('currentUser');
+
+      document.getElementById('loginSection').style.display = 'block';
+      document.getElementById('scanSection').style.display = 'none';
+      document.getElementById('confirmSection').style.display = 'none';
+
+      // 清空状态
+      document.getElementById('loginStatus').innerHTML = '';
+      document.getElementById('tokenInput').value = '';
+      document.getElementById('scanBtn').disabled = true;
+      document.getElementById('scanBtn').innerHTML = '✅ 确认扫码登录';
+      document.getElementById('result').innerHTML = '';
+
+      showResult('已退出登录', 'info');
+    }
+
+
+
+    // 确认扫码登录
+    async function simulateScan() {
+      const tokenInput = document.getElementById('tokenInput');
+      const token = tokenInput.value.trim();
+      const scanBtn = document.getElementById('scanBtn');
+      const confirmSection = document.getElementById('confirmSection');
+      const result = document.getElementById('result');
+
+      if (!token) {
+        showResult('请输入token', 'error');
+        return;
+      }
+
+      scanBtn.disabled = true;
+      scanBtn.textContent = '扫描中...';
+
+      try {
+        const response = await fetch(`${API_BASE}/qr/scan`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({
+            token: token
+          })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+          scannedToken = token;
+          confirmSection.style.display = 'block';
+          showResult('✅ 扫描成功！请确认是否登录', 'success');
+        } else {
+          showResult(`❌ 扫描失败: ${data.message}`, 'error');
+        }
+      } catch (error) {
+        showResult(`❌ 网络错误: ${error.message}`, 'error');
+      } finally {
+        scanBtn.disabled = false;
+        scanBtn.textContent = '📷 模拟扫描';
+      }
+    }
+
+    // 确认或取消登录
+    async function confirmLogin(confirm) {
+      if (!scannedToken) {
+        showResult('❌ 请先扫描二维码', 'error');
+        return;
+      }
+
+      const confirmSection = document.getElementById('confirmSection');
+      const buttons = confirmSection.querySelectorAll('button');
+
+      // 禁用按钮
+      buttons.forEach(btn => btn.disabled = true);
+
+      try {
+        const response = await fetch(`${API_BASE}/qr/confirm`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({
+            token: scannedToken,
+            confirm: confirm
+          })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+          if (confirm) {
+            showResult('🎉 登录确认成功！网页端即将自动登录', 'success');
+          } else {
+            showResult('❌ 已取消登录', 'info');
+          }
+
+          // 隐藏确认区域
+          confirmSection.style.display = 'none';
+
+          // 清空输入框
+          document.getElementById('tokenInput').value = '';
+          scannedToken = null;
+        } else {
+          showResult(`❌ 操作失败: ${data.message}`, 'error');
+        }
+      } catch (error) {
+        showResult(`❌ 网络错误: ${error.message}`, 'error');
+      } finally {
+        // 重新启用按钮
+        buttons.forEach(btn => btn.disabled = false);
+      }
+    }
+
+    // 显示结果信息
+    function showResult(message, type) {
+      const result = document.getElementById('result');
+      const colors = {
+        success: '#4caf50',
+        error: '#f44336',
+        info: '#2196f3'
+      };
+
+      result.innerHTML = `
+                <div style="
+                    background: ${colors[type]}15;
+                    color: ${colors[type]};
+                    padding: 1rem;
+                    border-radius: 6px;
+                    border-left: 4px solid ${colors[type]};
+                ">
+                    ${message}
+                </div>
+            `;
+
+      // 3秒后自动清除成功消息
+      if (type === 'success') {
+        setTimeout(() => {
+          result.innerHTML = '';
+        }, 3000);
+      }
+    }
+
+    // 回车键快速扫描
+    document.getElementById('tokenInput').addEventListener('keypress', function (e) {
+      if (e.key === 'Enter') {
+        simulateScan();
+      }
+    });
+  </script>
+</body>
+
+</html>
